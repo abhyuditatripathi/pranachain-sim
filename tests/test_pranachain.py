@@ -96,3 +96,21 @@ def test_ledger_tampering_and_truncation():
     )
     assert not ok
     assert "Merkle" in reason
+
+
+def test_sparse_ble_pings_and_physical_path_bound():
+    train_sc = generate_cold_storage_scenarios(n_scenarios=15, seed=42)
+    test_sc = generate_cold_storage_scenarios(n_scenarios=1, seed=123)[0]
+
+    # Drop 50% of wall readings (AirTag-style intermittent BLE pings)
+    sparse_sc = copy.deepcopy(test_sc)
+    for i, st in enumerate(sparse_sc):
+        if i % 2 == 1:
+            st.wall_temp_c = float("nan")
+
+    gbdt = GradientBoostingCoreEstimator(random_state=42).fit(train_sc)
+    preds = gbdt.predict_series(sparse_sc)
+
+    assert np.all(np.isfinite(preds))
+    diffs = np.abs(np.diff(preds))
+    assert np.all(diffs <= 1.2 + 1e-9)

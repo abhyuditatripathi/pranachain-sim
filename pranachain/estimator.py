@@ -24,10 +24,33 @@ class PhysicsBaselineEstimator:
         return preds
 
 
+def _forward_fill_wall(walls: np.ndarray, default_c: float = 4.0) -> np.ndarray:
+    """Fill missing (NaN) AirTag-style sparse BLE wall pings causally."""
+    out = walls.copy()
+    last = default_c
+    for i in range(len(out)):
+        if np.isnan(out[i]):
+            out[i] = last
+        else:
+            last = out[i]
+    return out
+
+
+def _apply_physical_path_bound(preds: np.ndarray, max_step_delta_c: float = 1.2) -> np.ndarray:
+    """Enforce smooth physical heat-transfer continuity (no unphysical jumps)."""
+    out = preds.copy()
+    for i in range(1, len(out)):
+        delta = out[i] - out[i - 1]
+        if abs(delta) > max_step_delta_c:
+            out[i] = out[i - 1] + np.sign(delta) * max_step_delta_c
+    return out
+
+
 def build_features(steps: list[ColdStorageStep]) -> np.ndarray:
     """Build causal observable features from wall_temp_c and door_open only."""
     n = len(steps)
-    walls = np.array([s.wall_temp_c for s in steps], dtype=np.float64)
+    raw_walls = np.array([s.wall_temp_c for s in steps], dtype=np.float64)
+    walls = _forward_fill_wall(raw_walls)
     doors = np.array([1.0 if s.door_open else 0.0 for s in steps], dtype=np.float64)
 
     feats = np.zeros((n, 7), dtype=np.float64)
@@ -64,4 +87,5 @@ class GradientBoostingCoreEstimator:
 
     def predict_series(self, steps: list[ColdStorageStep]) -> np.ndarray:
         X = build_features(steps)
-        return self.model.predict(X)
+        raw_preds = self.model.predict(X)
+        return _apply_physical_path_bound(raw_preds)
