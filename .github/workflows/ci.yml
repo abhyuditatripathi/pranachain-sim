@@ -1,0 +1,24 @@
+name: PranaChain CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run unit and tampering tests
+        run: PYTHONPATH=. pytest -v
+      - name: Run evaluation on unseen scenarios
+        run: python -m pranachain.cli eval --seed 42
+      - name: Run end-to-end demo
+        run: python -m pranachain.cli demo --seed 42
